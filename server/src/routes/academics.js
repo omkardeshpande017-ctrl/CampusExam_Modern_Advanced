@@ -1,0 +1,16 @@
+import { Router } from "express";
+import Department from "../models/Department.js";
+import Course from "../models/Course.js";
+import Subject from "../models/Subject.js";
+import { requireAuth, allowRoles } from "../middleware/auth.js";
+import { pagination } from "../utils/pagination.js";
+const router = Router();
+router.use(requireAuth);
+router.get("/departments", async (req, res, next) => { try { const {page,limit,skip}=pagination(req.query); const [items,total]=await Promise.all([Department.find().sort({name:1}).skip(skip).limit(limit).lean(),Department.countDocuments()]);res.json({items,page,limit,total,pages:Math.ceil(total/limit)}); } catch(e){next(e)} });
+router.post("/departments", allowRoles("Admin"), async (req,res,next)=>{try{const item=await Department.create({name:req.body.name,code:req.body.code,hod:req.body.hod||null});res.status(201).json(item)}catch(e){next(e)}});
+router.patch("/departments/:id", allowRoles("Admin"), async (req,res,next)=>{try{const item=await Department.findByIdAndUpdate(req.params.id,{$set:req.body},{new:true,runValidators:true});if(!item)return res.status(404).json({message:"Department not found"});res.json(item)}catch(e){next(e)}});
+router.get("/courses", async(req,res,next)=>{try{const {page,limit,skip}=pagination(req.query);const [items,total]=await Promise.all([Course.find().populate("department","name code").sort({name:1}).skip(skip).limit(limit).lean(),Course.countDocuments()]);res.json({items,page,limit,total,pages:Math.ceil(total/limit)})}catch(e){next(e)}});
+router.post("/courses",allowRoles("Admin"),async(req,res,next)=>{try{res.status(201).json(await Course.create(req.body))}catch(e){next(e)}});
+router.get("/subjects",async(req,res,next)=>{try{const {page,limit,skip}=pagination(req.query);const filter={};if(req.query.course)filter.course=req.query.course;if(req.query.semester)filter.semester=Number(req.query.semester);const [items,total]=await Promise.all([Subject.find(filter).populate("course","name code").sort({semester:1,name:1}).skip(skip).limit(limit).lean(),Subject.countDocuments(filter)]);res.json({items,page,limit,total,pages:Math.ceil(total/limit)})}catch(e){next(e)}});
+router.post("/subjects",allowRoles("Admin"),async(req,res,next)=>{try{res.status(201).json(await Subject.create(req.body))}catch(e){next(e)}});
+export default router;

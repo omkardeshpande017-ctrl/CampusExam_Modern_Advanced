@@ -1,0 +1,3 @@
+import mongoose from "mongoose";
+const pageSchema=new mongoose.Schema({pageNumber:{type:Number,required:true,min:1},imageData:{type:String,required:true},updatedAt:{type:Date,default:Date.now}},{_id:false});
+const schema=new mongoose.Schema({attempt:{type:mongoose.Schema.Types.ObjectId,ref:"ExamAttempt",required:true,unique:true,index:true},student:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true,index:true},pages:{type:[pageSchema],default:[]},lastSavedAt:{type:Date,default:Date.now},submittedAt:{type:Date,default:null}},{timestamps:true});export default mongoose.model("TabletAnswerSheet",schema);
