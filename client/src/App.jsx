@@ -1,24 +1,974 @@
-import React,{useEffect,useState}from'react';
-import AuthScreens from './features/auth/AuthScreens.jsx';
-import AccountSecurity from './features/auth/AccountSecurity.jsx';
-import PeopleRoles from './features/admin/PeopleRoles.jsx';
-import OperationsCenter from './features/engineering/OperationsCenter.jsx';
-import {FacultyAllocation,PaperSubmission,TabletExam,PaperReview} from './features/engineering/EngineeringWorkflows.jsx';
-import axios from'axios';
-import{Activity,BookOpen,CalendarDays,BarChart3,CheckCircle2,ChevronDown,ClipboardList,FileText,GraduationCap,LayoutDashboard,LogOut,Menu,Search,Settings,ShieldCheck,Users,WalletCards,Bell,Clock3,ArrowUpRight,Plus,RefreshCw,PenLine}from'lucide-react';
-const api=axios.create({baseURL:import.meta.env.VITE_API_URL||'/api'});
-const roleCopy={Admin:['System overview','Manage examinations, academic records and result approvals from one place.'],HOD:['Department overview','Track examination progress and department performance.'],Teacher:['Teaching workspace','Prepare papers, evaluate answers and submit marks for approval.'],Student:['My examination space','See your schedule, results and revaluation requests.']};
-const nav=[['Overview',LayoutDashboard],['Examinations',BookOpen],['Exam operations',CalendarDays],['Faculty allocation',Users],['Submit question paper',FileText],['Paper approval',ShieldCheck],['Tablet exam',PenLine],['Question bank',ClipboardList],['Evaluation',PenLine],['Results',BarChart3],['Revaluation',RefreshCw],['Reports',FileText],['People & roles',Users]];
-function App(){const[token,setToken]=useState(localStorage.getItem('ce_token')), [user,setUser]=useState(null),[section,setSection]=useState('Overview'),[exams,setExams]=useState([]),[windows,setWindows]=useState([]),[apps,setApps]=useState([]),[toast,setToast]=useState(''),[showCreate,setShowCreate]=useState(false),[showUserMenu,setShowUserMenu]=useState(false),[confirmLogout,setConfirmLogout]=useState(false),[searchQuery,setSearchQuery]=useState(''),[examName,setExamName]=useState(''),[subject,setSubject]=useState(''),[date,setDate]=useState('');
-useEffect(()=>{if(token){api.defaults.headers.common.Authorization='Bearer '+token;api.get('/auth/me').then(r=>setUser(r.data.user)).catch(()=>logout())}},[]);
-useEffect(()=>{if(!token)return;api.defaults.headers.common.Authorization='Bearer '+token;load()},[token]);
-async function load(){try{const [e,w,a]=await Promise.all([api.get('/exams'),api.get('/revaluation/windows'),api.get('/revaluation/applications')]);setExams(e.data);setWindows(w.data);setApps(a.data)}catch{} }
-function login(t,u){localStorage.setItem('ce_token',t);api.defaults.headers.common.Authorization='Bearer '+t;setToken(t);setUser(u)}function logout(){localStorage.removeItem('ce_token');delete api.defaults.headers.common.Authorization;setToken(null);setUser(null)}
-function notify(s){setToast(s);setTimeout(()=>setToast(''),3000)}
-async function createExam(e){e.preventDefault();try{await api.post('/exams',{title:examName,subject,scheduledAt:date, durationMinutes:60,status:'Scheduled'});setShowCreate(false);setExamName('');setSubject('');setDate('');await load();notify('Examination created successfully.')}catch(err){notify(err.response?.data?.message||'Could not create examination.')}}
-if(!user)return <AuthScreens onLogin={login}/>;const role=user.role||'Student';const allowed=role==='Admin'?nav.filter(x=>x[0]!=='Submit question paper'&&x[0]!=='Tablet exam'):role==='HOD'?nav.filter(x=>['Overview','Examinations','Exam operations','Paper approval','Results','Revaluation','Reports'].includes(x[0])):role==='Teacher'?nav.filter(x=>['Overview','Examinations','Exam operations','Submit question paper','Question bank','Evaluation','Results','Revaluation'].includes(x[0])):nav.filter(x=>['Overview','Examinations','Tablet exam','Results','Revaluation'].includes(x[0]));const title=roleCopy[role]?.[0]||'Dashboard';const totalExamCount=exams.length;const examReadiness=totalExamCount?Math.round(exams.filter(x=>['Scheduled','Active','Completed','Published'].includes(x.status)).length/totalExamCount*100):0;const evaluationCompletion=totalExamCount?Math.round(exams.filter(x=>['Evaluated','Published'].includes(x.status)).length/totalExamCount*100):0;const publishedCompletion=totalExamCount?Math.round(exams.filter(x=>x.status==='Published').length/totalExamCount*100):0;
-return <div className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-icon"><GraduationCap/></span>Campus<span>Exam</span></div><div className="workspace-label">WORKSPACE</div><div className="workspace"><div className="college-mark">K</div><div><b>Campus University</b><small>Examination Cell</small></div><ChevronDown size={15}/></div><div className="nav-label">MENU</div><nav>{allowed.map(([name,Icon])=><button key={name} className={'nav-item '+(section===name?'active':'')} onClick={()=>setSection(name)}><Icon size={18}/><span>{name}</span>{name==='Revaluation'&&apps.length>0&&<i>{apps.length}</i>}</button>)}</nav><div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><ShieldCheck size={18}/></div><b>Need a hand?</b><p>Visit the help center for guidance.</p><button onClick={()=>setSection('Help')}>Open help center <ArrowUpRight size={14}/></button></div><button className={'nav-item '+(section==='Settings'?'active':'')} onClick={()=>setSection('Settings')}><Settings size={18}/>Account security</button><button className={'nav-item '+(section==='Help'?'active':'')} onClick={()=>setSection('Help')}><ShieldCheck size={18}/>Help & guidance</button><div className="sidebar-profile"><div className="avatar">{user.name?.[0]||role[0]}</div><div className="profile-copy"><b>{user.name||role}</b><small>{role}</small></div><button className="signout-button" onClick={()=>setConfirmLogout(true)} title="Sign out of CampusExam"><LogOut size={16}/><span>Sign out</span></button></div></div></aside><main className="main"><header className="topbar"><button className="mobile-menu" onClick={()=>notify('Use the sidebar on desktop for navigation.')}><Menu/></button><div className="breadcrumbs">Workspace <span>/</span> <b>{section}</b></div><div className="top-actions"><div className="search-wrap"><div className="searchbox"><Search size={16}/><input value={searchQuery} placeholder="Search pages or exams…" onChange={e=>setSearchQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){const match=allowed.find(x=>x[0].toLowerCase().includes(searchQuery.trim().toLowerCase()));if(match){setSection(match[0]);setSearchQuery('')}else if(exams.some(x=>(x.title||'').toLowerCase().includes(searchQuery.trim().toLowerCase()))){setSection('Examinations');setSearchQuery('')}}if(e.key==='Escape')setSearchQuery('')}}/></div>{searchQuery.trim()&&<div className="search-results"><small className="search-results-label">PAGES</small>{allowed.filter(x=>x[0].toLowerCase().includes(searchQuery.trim().toLowerCase())).slice(0,5).map(([name,Icon])=><button key={name} onClick={()=>{setSection(name);setSearchQuery('')}}><Icon size={15}/>{name}<ArrowUpRight size={13}/></button>)}{exams.filter(x=>(x.title||'').toLowerCase().includes(searchQuery.trim().toLowerCase())||(x.subject||'').toLowerCase().includes(searchQuery.trim().toLowerCase())).slice(0,4).map(exam=><button key={exam._id} onClick={()=>{setSection('Examinations');setSearchQuery('')}}><BookOpen size={15}/><span>{exam.title||'Examination'}<small>{exam.subject||'Exam schedule'}</small></span><ArrowUpRight size={13}/></button>)}{!allowed.some(x=>x[0].toLowerCase().includes(searchQuery.trim().toLowerCase()))&&!exams.some(x=>(x.title||'').toLowerCase().includes(searchQuery.trim().toLowerCase())||(x.subject||'').toLowerCase().includes(searchQuery.trim().toLowerCase()))&&<p>No matching pages or examinations.</p>}</div>}</div><button className="notification" onClick={()=>notify('You are all caught up. New exam and account updates will appear here.')} aria-label="Notifications"><Bell size={19}/><i/></button><div className="user-menu-wrap"><button className="top-user" onClick={()=>setShowUserMenu(v=>!v)} aria-expanded={showUserMenu}><div className="avatar">{user.name?.[0]||role[0]}</div><div><b>{user.name||role}</b><small>{role}</small></div><ChevronDown size={15}/></button>{showUserMenu&&<div className="user-dropdown"><div className="dropdown-heading"><b>{user.name||role}</b><small>{user.email||role+' account'}</small></div><button onClick={()=>{setSection('Profile');setShowUserMenu(false)}}><Users size={16}/> My profile</button><button onClick={()=>{setSection('Settings');setShowUserMenu(false)}}><Settings size={16}/> Account security</button><button className="dropdown-signout" onClick={()=>{setShowUserMenu(false);setConfirmLogout(true)}}><LogOut size={16}/> Sign out</button></div>}</div></div></header><div className="content"><div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase()}</div><h1>{section==='Overview'?title:section}</h1><p>{section==='Overview'?roleCopy[role]?.[1]:'Your '+section.toLowerCase()+' and related activity at a glance.'}</p></div>{(role==='Admin'||role==='Teacher')&&section==='Examinations'&&<button className="primary" onClick={()=>setShowCreate(true)}><Plus size={17}/> Create exam</button>}</div>{section==='Overview'?<><div className="metric-grid"><Metric icon={CalendarDays} label="Scheduled exams" value={String(exams.filter(x=>x.status!=='Completed').length).padStart(2,'0')} trend="Examination calendar" color="blue"/><Metric icon={ClipboardList} label="Pending evaluation" value={String(exams.filter(x=>x.status==='Submitted').length).padStart(2,'0')} trend="Across assigned subjects" color="purple"/><Metric icon={RefreshCw} label="Revaluation requests" value={String(apps.length).padStart(2,'0')} trend="Requests in the system" color="orange"/><Metric icon={CheckCircle2} label="Published results" value={String(exams.filter(x=>x.status==='Published').length).padStart(2,'0')} trend="Ready for students" color="green"/></div><div className="dashboard-grid"><section className="panel exam-panel"><div className="panel-head"><div><h3>Upcoming examinations</h3><p>Your next scheduled assessments</p></div><button className="text-action" onClick={()=>setSection('Examinations')}>View all <ArrowUpRight size={15}/></button></div><ExamTable exams={exams.slice(0,5)} onEmpty={()=>setShowCreate(true)}/></section><section className="panel activity-panel"><div className="panel-head"><div><h3>Activity overview</h3><p>Examination cycle status</p></div><button className="icon-button" onClick={load}><RefreshCw size={16}/></button></div><div className="activity-chart"><div className="chart-label"><span>Exam readiness</span><b>{examReadiness}%</b></div><div className="progress"><span style={{width:examReadiness+'%'}}/></div><div className="chart-label"><span>Evaluation completed</span><b>{evaluationCompletion}%</b></div><div className="progress purple-progress"><span style={{width:evaluationCompletion+'%'}}/></div><div className="chart-label"><span>Results published</span><b>{publishedCompletion}%</b></div><div className="progress green-progress"><span style={{width:publishedCompletion+'%'}}/></div><div className="chart-foot"><span><i className="dot blue-dot"/> Current cycle</span><span>{totalExamCount ? 'Based on '+totalExamCount+' exams' : 'No exam data yet'}</span></div></div><div className="tip"><span><Activity size={17}/></span><div><b>Keep your cycle on track</b><p>Review pending evaluations and revaluation deadlines regularly.</p></div></div></section></div><div className="bottom-grid"><section className="panel"><div className="panel-head"><div><h3>Revaluation workspace</h3><p>Requests and application windows</p></div><button className="text-action" onClick={()=>setSection('Revaluation')}>Manage <ArrowUpRight size={15}/></button></div>{windows.length?windows.slice(0,3).map(w=><div className="list-row" key={w._id}><div className="row-icon orange-bg"><RefreshCw size={17}/></div><div className="row-main"><b>{w.title||w.examName||'Revaluation window'}</b><small>Deadline: {w.deadline?new Date(w.deadline).toLocaleDateString():'Not set'}</small></div><span className={'status '+(w.status==='Open'?'green-status':'gray-status')}>{w.status||'Closed'}</span></div>):<Empty text="No revaluation windows created yet."/>}</section><section className="panel"><div className="panel-head"><div><h3>Quick actions</h3><p>Common examination tasks</p></div></div><div className="quick-actions"><button onClick={()=>setShowCreate(true)}><span className="quick-icon blue-bg"><Plus/></span><span><b>Create examination</b><small>Schedule a new exam</small></span><ArrowUpRight size={16}/></button><button onClick={()=>setSection('Results')}><span className="quick-icon green-bg"><BarChart3/></span><span><b>Review results</b><small>Track published marks</small></span><ArrowUpRight size={16}/></button><button onClick={()=>setSection('Revaluation')}><span className="quick-icon orange-bg"><RefreshCw/></span><span><b>Revaluation requests</b><small>Review application status</small></span><ArrowUpRight size={16}/></button></div></section></div></>:section==='Examinations'?<section className="panel full-panel"><div className="panel-head"><div><h3>Examination schedule</h3><p>Manage scheduled and completed exams</p></div>{role==='Admin'&&<button className="primary" onClick={()=>setShowCreate(true)}><Plus size={16}/> Create exam</button>}</div><ExamTable exams={exams} onEmpty={()=>setShowCreate(true)}/></section>:section==='Revaluation'?<section className="panel full-panel"><div className="panel-head"><div><h3>Revaluation management</h3><p>Admin-controlled application windows and review status</p></div></div><h4>Application windows</h4>{windows.length?windows.map(w=><div className="list-row" key={w._id}><div className="row-icon orange-bg"><RefreshCw size={17}/></div><div className="row-main"><b>{w.title}</b><small>Deadline: {w.deadline?new Date(w.deadline).toLocaleString():'Not set'} · Fee: {w.fee||0}</small></div><span className={'status '+(w.status==='Open'?'green-status':'gray-status')}>{w.status}</span></div>):<Empty text="No windows available. An admin can create a revaluation window through the API."/>}<h4 className="subhead">Applications</h4>{apps.length?apps.map(a=><div className="list-row" key={a._id}><div className="row-icon purple-bg"><FileText size={17}/></div><div className="row-main"><b>{a.subject||'Subject revaluation'}</b><small>{a.studentName||'Student'} · {a.examName||'Examination'}</small></div><span className="status gray-status">{a.status}</span></div>):<Empty text="No revaluation applications yet."/>}</section>:section==='Results'?<section className="panel full-panel"><div className="panel-head"><div><h3>Results overview</h3><p>Published results and evaluation summary</p></div></div><div className="result-placeholder"><div className="result-symbol"><BarChart3 size={26}/></div><h3>Result centre</h3><p>Published results will appear here once result records are added. The API is ready for the results collection and access control.</p><button className="secondary" onClick={()=>notify('Result publishing UI is planned for the next iteration.')}>View result workflow</button></div></section>:section==='Exam operations'?<OperationsCenter role={role}/>:section==='Faculty allocation'?<FacultyAllocation/>:section==='Submit question paper'?<PaperSubmission/>:section==='Paper approval'?<PaperReview/>:section==='Tablet exam'?<TabletExam/>:section==='Profile'?<section className="panel full-panel profile-page"><div className="panel-head"><div><h3>My profile</h3><p>Your CampusExam account details</p></div><button className="secondary" onClick={()=>setSection('Settings')}><Settings size={15}/> Security settings</button></div><div className="profile-summary"><div className="profile-avatar-large">{user.name?.[0]||role[0]}</div><div><h2>{user.name||'CampusExam user'}</h2><p>{user.email||'Email not available'}</p><span className="status blue-status">{role}</span></div></div><div className="profile-detail-grid"><div><small>Full name</small><b>{user.name||'Not provided'}</b></div><div><small>Email address</small><b>{user.email||'Not provided'}</b></div><div><small>Role</small><b>{role}</b></div><div><small>Department</small><b>{user.department||'Not assigned'}</b></div></div><p className="profile-note">For account changes or access updates, contact your CampusExam administrator.</p></section>:section==='Help'?<section className="panel full-panel help-page"><div className="panel-head"><div><h3>Help & guidance</h3><p>Quick answers for everyday examination tasks</p></div></div><div className="help-grid"><article><BookOpen size={20}/><h4>Examinations</h4><p>Use the Examinations page to review scheduled assessments. Admins and permitted teachers can create exams.</p><button className="text-action" onClick={()=>setSection('Examinations')}>Open examinations <ArrowUpRight size={14}/></button></article><article><ShieldCheck size={20}/><h4>Account access</h4><p>Keep your password private. If you cannot sign in, use Forgot password on the sign-in screen.</p><button className="text-action" onClick={()=>setSection('Settings')}>Account security <ArrowUpRight size={14}/></button></article><article><BarChart3 size={20}/><h4>Results & revaluation</h4><p>Check the Results and Revaluation pages for published results, application windows and request status.</p><button className="text-action" onClick={()=>setSection('Results')}>View results <ArrowUpRight size={14}/></button></article></div><div className="help-contact"><b>Need administrator support?</b><p>Contact your department or examination-cell administrator if your role, subject allocation or exam access looks incorrect.</p></div></section>:section==='Settings'?<AccountSecurity onDone={logout}/>:section==='People & roles'&&role==='Admin'?<PeopleRoles/>:<section className="panel full-panel"><div className="panel-head"><div><h3>{section}</h3><p>Role-aware workspace</p></div></div><div className="result-placeholder"><div className="result-symbol"><ClipboardList size={26}/></div><h3>{section} module</h3><p>This section is part of the project blueprint. Connect the relevant workflow to the API to complete this module.</p></div></section>}<footer>© 2026 CampusExam <span>Built for clearer examination operations</span></footer></div></main>{showCreate&&<div className="modal-backdrop" onClick={()=>setShowCreate(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">EXAM MANAGEMENT</div><h2>Create examination</h2></div><button className="icon-button" onClick={()=>setShowCreate(false)}>×</button></div><form onSubmit={createExam}><label>Examination title</label><input value={examName} onChange={e=>setExamName(e.target.value)} placeholder="e.g. Semester III — DBMS" required/><label>Subject</label><input value={subject} onChange={e=>setSubject(e.target.value)} placeholder="e.g. Database Management Systems" required/><label>Scheduled date and time</label><input type="datetime-local" value={date} onChange={e=>setDate(e.target.value)} required/><div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary" type="submit">Create exam <ArrowUpRight size={16}/></button></div></form></div></div>}{confirmLogout&&<div className="dialog-backdrop" role="presentation" onClick={()=>setConfirmLogout(false)}><section className="dialog signout-dialog" role="dialog" aria-modal="true" aria-labelledby="signout-title" onClick={e=>e.stopPropagation()}><div className="signout-icon"><LogOut size={21}/></div><h2 id="signout-title">Sign out of CampusExam?</h2><p>You will return to the sign-in screen. Any saved exam work will remain in the system.</p><div className="modal-actions"><button className="secondary" onClick={()=>setConfirmLogout(false)}>Stay signed in</button><button className="danger-button" onClick={()=>{setConfirmLogout(false);logout();}}>Sign out</button></div></section></div>}{toast&&<div className="toast"><CheckCircle2 size={18}/>{toast}</div>}</div>}
-function Metric({icon:Icon,label,value,trend,color}){return <div className="metric-card"><div className={'metric-icon '+color}><Icon size={19}/></div><div className="metric-label">{label}</div><div className="metric-value">{value}</div><div className="metric-trend"><span className="trend-dot"/>{trend}</div></div>}
-function Empty({text}){return <div className="empty"><span><ClipboardList size={20}/></span>{text}</div>}
-function ExamTable({exams,onEmpty}){return exams.length?<div className="table-wrap"><table><thead><tr><th>EXAMINATION</th><th>DATE & TIME</th><th>STATUS</th><th>DETAILS</th></tr></thead><tbody>{exams.map(e=><tr key={e._id}><td><div className="exam-title"><span className="exam-mini"><BookOpen size={16}/></span><span><b>{e.title}</b><small>{e.subject||'General examination'}</small></span></div></td><td><div className="date-cell">{e.scheduledAt?new Date(e.scheduledAt).toLocaleDateString():'Not scheduled'}<small><Clock3 size={12}/> {e.durationMinutes||60} min</small></div></td><td><span className={'status '+(e.status==='Published'||e.status==='Completed'?'green-status':e.status==='Active'?'blue-status':'gray-status')}>{e.status||'Scheduled'}</span></td><td><button className="icon-button" title="View details" onClick={()=>{}}><ArrowUpRight size={16}/></button></td></tr>)}</tbody></table></div>:<Empty text="No examinations yet. Create one to get started."/>}
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import LandingPage from "./features/public/LandingPage.jsx";
+import AuthScreens from "./features/auth/AuthScreens.jsx";
+import {
+  AccessDeniedPage,
+  AuthErrorPage,
+  LegalInfoPage,
+  NotFoundPage,
+  SessionExpiredPage,
+} from "./features/public/StatusPages.jsx";
+import LoadingState from "./components/common/LoadingState.jsx";
+import { authApi } from "./api/auth.api.js";
+import { clearStoredToken, getStoredToken, setStoredToken } from "./api/http.js";
+import axios from "axios";
+import {
+  BookOpen,
+  Building2,
+  CalendarDays,
+  BarChart3,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardList,
+  FileText,
+  GraduationCap,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  ShieldCheck,
+  Users,
+  Bell,
+  ArrowUpRight,
+  RefreshCw,
+  PenLine,
+  History,
+} from "lucide-react";
+
+const AccountSecurity = lazy(() => import("./features/auth/AccountSecurity.jsx"));
+const OperationsCenter = lazy(() => import("./features/engineering/OperationsCenter.jsx"));
+const FacultyAllocation = lazy(() =>
+  import("./features/engineering/EngineeringWorkflows.jsx").then((m) => ({ default: m.FacultyAllocation }))
+);
+const PaperSubmission = lazy(() =>
+  import("./features/engineering/EngineeringWorkflows.jsx").then((m) => ({ default: m.PaperSubmission }))
+);
+const PaperReview = lazy(() =>
+  import("./features/engineering/EngineeringWorkflows.jsx").then((m) => ({ default: m.PaperReview }))
+);
+const ExamRunner = lazy(() => import("./features/exams/pages/ExamRunner.jsx"));
+const ExamSchedule = lazy(() => import("./features/student/pages/ExamSchedule.jsx"));
+const StudentOverview = lazy(() => import("./features/student/pages/StudentOverview.jsx"));
+const EvaluationQueue = lazy(() => import("./features/teacher/pages/EvaluationQueue.jsx"));
+const TeacherOverview = lazy(() => import("./features/teacher/pages/TeacherOverview.jsx"));
+const ExamControl = lazy(() => import("./features/admin/pages/ExamControl.jsx"));
+const ResultApproval = lazy(() => import("./features/admin/pages/ResultApproval.jsx"));
+const ResultHistory = lazy(() => import("./features/student/pages/ResultHistory.jsx"));
+const AdminOverview = lazy(() => import("./features/admin/pages/AdminOverview.jsx"));
+const AcademicStructure = lazy(() => import("./features/admin/pages/AcademicStructure.jsx"));
+const UserManagement = lazy(() => import("./features/admin/pages/UserManagement.jsx"));
+const QuestionBank = lazy(() => import("./features/admin/pages/QuestionBank.jsx"));
+const RevaluationControl = lazy(() => import("./features/admin/pages/RevaluationControl.jsx"));
+const AuditLogViewer = lazy(() => import("./features/admin/pages/AuditLogViewer.jsx"));
+const HodOverview = lazy(() => import("./features/hod/pages/HodOverview.jsx"));
+const DepartmentExams = lazy(() => import("./features/hod/pages/DepartmentExams.jsx"));
+const FacultyWorkload = lazy(() => import("./features/hod/pages/FacultyWorkload.jsx"));
+const DepartmentReports = lazy(() => import("./features/hod/pages/DepartmentReports.jsx"));
+const ReportCenter = lazy(() => import("./features/reports/pages/ReportCenter.jsx"));
+const NotificationCenter = lazy(() => import("./features/notifications/pages/NotificationCenter.jsx"));
+const RevaluationApplications = lazy(() => import("./features/student/pages/RevaluationApplications.jsx"));
+const RevaluationReviews = lazy(() => import("./features/teacher/pages/RevaluationReviews.jsx"));
+
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "/api" });
+
+const nav = [
+  ["Overview", LayoutDashboard],
+  ["Academic structure", Building2],
+  ["Examinations", BookOpen],
+  ["Exam operations", CalendarDays],
+  ["Faculty allocation", Users],
+  ["Faculty workload", ClipboardList],
+  ["Submit question paper", FileText],
+  ["Paper approval", ShieldCheck],
+  ["Tablet exam", PenLine],
+  ["Question bank", ClipboardList],
+  ["Evaluation", PenLine],
+  ["Results", BarChart3],
+  ["Revaluation", RefreshCw],
+  ["Reports", FileText],
+  ["Notifications", Bell],
+  ["Audit logs", History],
+  ["User management", Users],
+];
+
+const ROLE_MENUS = {
+  Admin: [
+    "Overview",
+    "Academic structure",
+    "Faculty allocation",
+    "Question bank",
+    "Paper approval",
+    "Examinations",
+    "Exam operations",
+    "Evaluation",
+    "Results",
+    "Revaluation",
+    "Reports",
+    "Notifications",
+    "Audit logs",
+    "User management",
+  ],
+  HOD: [
+    "Overview",
+    "Examinations",
+    "Exam operations",
+    "Faculty workload",
+    "Paper approval",
+    "Evaluation",
+    "Results",
+    "Revaluation",
+    "Reports",
+    "Notifications",
+  ],
+  Teacher: [
+    "Overview",
+    "Examinations",
+    "Exam operations",
+    "Submit question paper",
+    "Question bank",
+    "Evaluation",
+    "Results",
+    "Revaluation",
+    "Notifications",
+  ],
+  Student: ["Overview", "Examinations", "Tablet exam", "Results", "Revaluation", "Notifications"],
+};
+
+function resolveInitialPublicView() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("token")) return "reset";
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  if (path === "/") return "landing";
+  if (path === "/login" || path === "/signin") return "login";
+  if (path === "/forgot-password") return "forgot";
+  if (path === "/reset-password") return "reset";
+  if (path === "/register") return "register";
+  if (path === "/privacy") return "privacy";
+  if (path === "/terms") return "terms";
+  if (path === "/session-expired") return "session-expired";
+  return "not-found";
+}
+
+function App() {
+  const [token, setToken] = useState(() => getStoredToken());
+  const [user, setUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(() => Boolean(getStoredToken()));
+  const [publicView, setPublicView] = useState(() => resolveInitialPublicView());
+  const [authFatalError, setAuthFatalError] = useState("");
+  const [institution, setInstitution] = useState(null);
+
+  const [section, setSection] = useState("Overview");
+  const [exams, setExams] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [toast, setToast] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [examName, setExamName] = useState("");
+  const [subject, setSubject] = useState("");
+  const [department, setDepartment] = useState("");
+  const [course, setCourse] = useState("");
+  const [semester, setSemester] = useState("");
+  const [date, setDate] = useState("");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [selectedExamId, setSelectedExamId] = useState("");
+
+  useEffect(() => {
+    authApi
+      .getInstitution()
+      .then((res) => setInstitution(res))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onExpired = () => {
+      clearStoredToken();
+      delete api.defaults.headers.common.Authorization;
+      setToken(null);
+      setUser(null);
+      setPublicView("session-expired");
+      window.history.replaceState({}, "", "/session-expired");
+    };
+    window.addEventListener("ce:session-expired", onExpired);
+    return () => window.removeEventListener("ce:session-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
+    if (!token) {
+      setCheckingAuth(false);
+      return;
+    }
+    setCheckingAuth(true);
+    api.defaults.headers.common.Authorization = "Bearer " + token;
+    api
+      .get("/auth/me")
+      .then((r) => {
+        setUser(r.data.user);
+      })
+      .catch(() => {
+        clearStoredToken();
+        delete api.defaults.headers.common.Authorization;
+        setToken(null);
+        setUser(null);
+        setPublicView("session-expired");
+      })
+      .finally(() => setCheckingAuth(false));
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    api.defaults.headers.common.Authorization = "Bearer " + token;
+    load();
+  }, [token]);
+
+  async function load() {
+    try {
+      const [e, a, n] = await Promise.all([
+        api.get("/exams"),
+        api.get("/revaluation/applications").catch(() => ({ data: [] })),
+        api.get("/notifications?unread=true").catch(() => ({ data: [] })),
+      ]);
+      setExams(Array.isArray(e.data) ? e.data : []);
+      setApps(Array.isArray(a.data) ? a.data : []);
+      setUnreadCount(Array.isArray(n.data) ? n.data.length : 0);
+    } catch {
+      // handled per module
+    }
+  }
+
+  function navigatePublic(view) {
+    setAuthFatalError("");
+    setPublicView(view);
+    const pathMap = {
+      landing: "/",
+      login: "/login",
+      forgot: "/forgot-password",
+      register: "/register",
+      privacy: "/privacy",
+      terms: "/terms",
+      "session-expired": "/session-expired",
+    };
+    if (pathMap[view]) {
+      window.history.replaceState({}, "", pathMap[view]);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function login(t, u, rememberMe = true) {
+    setStoredToken(t, rememberMe);
+    api.defaults.headers.common.Authorization = "Bearer " + t;
+    setToken(t);
+    setUser(u);
+    setSection("Overview");
+    window.history.replaceState({}, "", "/");
+  }
+
+  async function logout() {
+    try {
+      if (api.defaults.headers.common.Authorization) {
+        await api.post("/auth/logout").catch(() => {});
+      }
+    } finally {
+      clearStoredToken();
+      delete api.defaults.headers.common.Authorization;
+      setToken(null);
+      setUser(null);
+      navigatePublic("landing");
+    }
+  }
+
+  function notify(s) {
+    setToast(s);
+    setTimeout(() => setToast(""), 3200);
+  }
+
+  async function createExam(e) {
+    e.preventDefault();
+    try {
+      await api.post("/exams", {
+        title: examName,
+        subject,
+        department: department || undefined,
+        course: course || undefined,
+        semester: semester ? Number(semester) : undefined,
+        scheduledAt: date,
+        durationMinutes: 60,
+        status: "Scheduled",
+        autoAssignEligible: true,
+      });
+      setShowCreate(false);
+      setExamName("");
+      setSubject("");
+      setDepartment("");
+      setCourse("");
+      setSemester("");
+      setDate("");
+      await load();
+      notify("Examination created successfully.");
+    } catch (err) {
+      notify(err.response?.data?.message || "Could not create examination.");
+    }
+  }
+
+  if (checkingAuth) {
+    return (
+      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#f7f8fb" }}>
+        <LoadingState label="Verifying your CampusExam session…" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    if (publicView === "auth-error") {
+      return (
+        <AuthErrorPage
+          message={authFatalError}
+          onRetry={() => navigatePublic("login")}
+          onHome={() => navigatePublic("landing")}
+        />
+      );
+    }
+    if (publicView === "session-expired") {
+      return (
+        <SessionExpiredPage
+          onSignIn={() => navigatePublic("login")}
+          onHome={() => navigatePublic("landing")}
+        />
+      );
+    }
+    if (publicView === "privacy" || publicView === "terms") {
+      return (
+        <LegalInfoPage mode={publicView} institution={institution} onBack={() => navigatePublic("landing")} />
+      );
+    }
+    if (publicView === "not-found") {
+      return (
+        <NotFoundPage
+          authenticated={false}
+          onHome={() => navigatePublic("landing")}
+          onSignIn={() => navigatePublic("login")}
+        />
+      );
+    }
+    if (["login", "forgot", "reset", "register"].includes(publicView)) {
+      return (
+        <AuthScreens
+          initialScreen={publicView}
+          institution={institution}
+          onLogin={login}
+          onHome={() => navigatePublic("landing")}
+          onAuthFatal={(msg) => {
+            setAuthFatalError(msg);
+            setPublicView("auth-error");
+          }}
+        />
+      );
+    }
+    return (
+      <LandingPage
+        institution={institution}
+        onOpenAuth={(screen = "login") => navigatePublic(screen)}
+        onOpenLegal={(doc) => navigatePublic(doc)}
+      />
+    );
+  }
+
+  const role = user.role || "Student";
+  const allowedKeys = ROLE_MENUS[role] || ROLE_MENUS.Student;
+  const allowed = nav.filter(([key]) => allowedKeys.includes(key));
+
+  const renderSection = () => {
+    if (section === "Overview") {
+      if (role === "Admin") {
+        return <AdminOverview onNavigate={setSection} onInstitutionUpdated={setInstitution} />;
+      }
+      if (role === "HOD") return <HodOverview user={user} onNavigate={setSection} />;
+      if (role === "Teacher") return <TeacherOverview onNavigate={setSection} />;
+      return (
+        <StudentOverview
+          onNavigate={setSection}
+          onOpenExam={(id) => {
+            setSelectedExamId(id);
+            setSection("Tablet exam");
+          }}
+        />
+      );
+    }
+    if (section === "Academic structure") {
+      return role === "Admin" ? (
+        <AcademicStructure />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Faculty allocation") {
+      return role === "Admin" ? (
+        <FacultyAllocation />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Faculty workload") {
+      return ["Admin", "HOD"].includes(role) ? (
+        <FacultyWorkload user={user} />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Submit question paper") {
+      return role === "Teacher" ? (
+        <PaperSubmission />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Paper approval") {
+      return ["Admin", "HOD"].includes(role) ? (
+        <PaperReview />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Question bank") {
+      return ["Admin", "Teacher"].includes(role) ? (
+        <QuestionBank />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Examinations") {
+      if (role === "Student") {
+        return (
+          <ExamSchedule
+            onOpenExam={(id) => {
+              setSelectedExamId(id);
+              setSection("Tablet exam");
+            }}
+          />
+        );
+      }
+      if (role === "HOD") return <DepartmentExams />;
+      return <ExamControl role={role} onCreateExam={role === "Admin" ? () => setShowCreate(true) : null} />;
+    }
+    if (section === "Exam operations") {
+      return ["Admin", "HOD", "Teacher"].includes(role) ? (
+        <OperationsCenter role={role} />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Tablet exam") {
+      return role === "Student" ? (
+        <ExamRunner
+          user={user}
+          initialExamId={selectedExamId}
+          onExit={() => {
+            setSelectedExamId("");
+            setSection("Examinations");
+            load();
+          }}
+        />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Evaluation") {
+      return ["Teacher", "Admin", "HOD"].includes(role) ? (
+        <EvaluationQueue />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Results") {
+      return role === "Student" ? <ResultHistory /> : <ResultApproval role={role} />;
+    }
+    if (section === "Revaluation") {
+      if (role === "Student") return <RevaluationApplications />;
+      if (role === "Teacher") return <RevaluationReviews />;
+      return <RevaluationControl role={role} />;
+    }
+    if (section === "Reports") {
+      return ["Admin", "HOD"].includes(role) ? (
+        role === "HOD" ? (
+          <DepartmentReports />
+        ) : (
+          <ReportCenter role="Admin" />
+        )
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Notifications") return <NotificationCenter role={role} user={user} onChanged={load} />;
+    if (section === "Audit logs") {
+      return role === "Admin" ? (
+        <AuditLogViewer />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "User management" || section === "People & roles") {
+      return role === "Admin" ? (
+        <UserManagement />
+      ) : (
+        <AccessDeniedPage role={role} onReturn={() => setSection("Overview")} onSignOut={logout} />
+      );
+    }
+    if (section === "Settings") return <AccountSecurity onDone={logout} />;
+    if (section === "Profile") {
+      return (
+        <section className="panel full-panel profile-page">
+          <div className="panel-head">
+            <div>
+              <h3>My profile</h3>
+              <p>Your CampusExam institutional account details</p>
+            </div>
+            <button className="secondary" onClick={() => setSection("Settings")}>
+              <Settings size={15} /> Security settings
+            </button>
+          </div>
+          <div className="profile-summary">
+            <div className="profile-avatar-large">{user.name?.[0] || role[0]}</div>
+            <div>
+              <h2>{user.name || "CampusExam user"}</h2>
+              <p>{user.email || "Email not available"}</p>
+              <span className="status blue-status">{role}</span>
+            </div>
+          </div>
+          <div className="profile-detail-grid">
+            <div>
+              <small>Full name</small>
+              <b>{user.name || "Not provided"}</b>
+            </div>
+            <div>
+              <small>Email address</small>
+              <b>{user.email || "Not provided"}</b>
+            </div>
+            <div>
+              <small>Role</small>
+              <b>{role}</b>
+            </div>
+            <div>
+              <small>Department</small>
+              <b>{user.department || "Not assigned"}</b>
+            </div>
+            {user.studentId && (
+              <div>
+                <small>Student ID</small>
+                <b>{user.studentId}</b>
+              </div>
+            )}
+            {user.course && (
+              <div>
+                <small>Course / Semester</small>
+                <b>
+                  {user.course?.name || user.course}
+                  {user.semester ? ` · Sem ${user.semester}` : ""}
+                  {user.section ? ` (${user.section})` : ""}
+                </b>
+              </div>
+            )}
+          </div>
+        </section>
+      );
+    }
+    if (section === "Help") {
+      return (
+        <section className="panel full-panel help-page">
+          <div className="panel-head">
+            <div>
+              <h3>Help &amp; guidance</h3>
+              <p>Quick answers for everyday examination tasks</p>
+            </div>
+          </div>
+          <div className="help-grid">
+            <article>
+              <BookOpen size={20} />
+              <h4>Examinations</h4>
+              <p>
+                Use Examinations and Exam Operations to monitor schedules, check readiness, or start tests.
+              </p>
+              <button className="text-action" onClick={() => setSection("Examinations")}>
+                Open examinations <ArrowUpRight size={14} />
+              </button>
+            </article>
+            <article>
+              <ShieldCheck size={20} />
+              <h4>Account access</h4>
+              <p>Keep your password private and review security settings regularly.</p>
+              <button className="text-action" onClick={() => setSection("Settings")}>
+                Account security <ArrowUpRight size={14} />
+              </button>
+            </article>
+            <article>
+              <BarChart3 size={20} />
+              <h4>Results &amp; revaluation</h4>
+              <p>Check Results and Revaluation for published marks, windows and revised results.</p>
+              <button className="text-action" onClick={() => setSection("Results")}>
+                View results <ArrowUpRight size={14} />
+              </button>
+            </article>
+          </div>
+        </section>
+      );
+    }
+    return <NotFoundPage authenticated onHome={() => setSection("Overview")} />;
+  };
+
+  return (
+    <div className={"app-shell " + (mobileNavOpen ? "mobile-nav-open" : "")}>
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-icon">
+            <GraduationCap />
+          </span>
+          Campus<span>Exam</span>
+        </div>
+        <div className="workspace-label">INSTITUTION</div>
+        <div className="workspace">
+          <div className="college-mark">{(institution?.institutionName || "C")[0]}</div>
+          <div>
+            <b>{institution?.institutionName || "Campus University"}</b>
+            <small>{user.department || institution?.cellName || "Examination Cell"}</small>
+          </div>
+          <ChevronDown size={15} />
+        </div>
+        <div className="nav-label">MENU</div>
+        <nav>
+          {allowed.map(([name, Icon]) => (
+            <button
+              key={name}
+              className={"nav-item " + (section === name ? "active" : "")}
+              onClick={() => {
+                setSection(name);
+                setMobileNavOpen(false);
+                if (name !== "Tablet exam") setSelectedExamId("");
+              }}
+            >
+              <Icon size={18} />
+              <span>{name}</span>
+              {name === "Revaluation" && apps.length > 0 && <i>{apps.length}</i>}
+              {name === "Notifications" && unreadCount > 0 && <i>{unreadCount}</i>}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <button
+            className={"nav-item " + (section === "Settings" ? "active" : "")}
+            onClick={() => {
+              setSection("Settings");
+              setMobileNavOpen(false);
+            }}
+          >
+            <Settings size={18} />
+            Account security
+          </button>
+          <button
+            className={"nav-item " + (section === "Help" ? "active" : "")}
+            onClick={() => {
+              setSection("Help");
+              setMobileNavOpen(false);
+            }}
+          >
+            <ShieldCheck size={18} />
+            Help &amp; guidance
+          </button>
+          <div className="sidebar-profile">
+            <div className="avatar">{user.name?.[0] || role[0]}</div>
+            <div className="profile-copy">
+              <b>{user.name || role}</b>
+              <small>{role}</small>
+            </div>
+            <button
+              className="signout-button"
+              onClick={() => setConfirmLogout(true)}
+              title="Sign out of CampusExam"
+            >
+              <LogOut size={16} />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+      {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />}
+
+      <main className="main">
+        <header className="topbar">
+          <button
+            className="mobile-menu"
+            onClick={() => setMobileNavOpen((v) => !v)}
+            aria-label="Toggle navigation menu"
+          >
+            <Menu />
+          </button>
+          <div className="breadcrumbs">
+            Workspace <span>/</span> <b>{section}</b>
+          </div>
+          <div className="top-actions">
+            <div className="search-wrap">
+              <div className="searchbox">
+                <Search size={16} />
+                <input
+                  value={searchQuery}
+                  placeholder="Search pages or exams…"
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      const match = allowed.find((x) =>
+                        x[0].toLowerCase().includes(searchQuery.trim().toLowerCase())
+                      );
+                      if (match) {
+                        setSection(match[0]);
+                        setSearchQuery("");
+                      } else if (
+                        exams.some((x) =>
+                          (x.title || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
+                        )
+                      ) {
+                        setSection("Examinations");
+                        setSearchQuery("");
+                      }
+                    }
+                    if (e.key === "Escape") setSearchQuery("");
+                  }}
+                />
+              </div>
+              {searchQuery.trim() && (
+                <div className="search-results">
+                  <small className="search-results-label">PAGES</small>
+                  {allowed
+                    .filter((x) => x[0].toLowerCase().includes(searchQuery.trim().toLowerCase()))
+                    .slice(0, 5)
+                    .map(([name, Icon]) => (
+                      <button
+                        key={name}
+                        onClick={() => {
+                          setSection(name);
+                          setSearchQuery("");
+                        }}
+                      >
+                        <Icon size={15} />
+                        {name}
+                        <ArrowUpRight size={13} />
+                      </button>
+                    ))}
+                  {exams
+                    .filter(
+                      (x) =>
+                        (x.title || "").toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+                        (x.subject || "").toLowerCase().includes(searchQuery.trim().toLowerCase())
+                    )
+                    .slice(0, 4)
+                    .map((exam) => (
+                      <button
+                        key={exam._id}
+                        onClick={() => {
+                          setSection("Examinations");
+                          setSearchQuery("");
+                        }}
+                      >
+                        <BookOpen size={15} />
+                        <span>
+                          {exam.title || "Examination"}
+                          <small>{exam.subject || "Exam schedule"}</small>
+                        </span>
+                        <ArrowUpRight size={13} />
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              className="notification"
+              onClick={() => setSection("Notifications")}
+              aria-label="Notifications"
+            >
+              <Bell size={19} />
+              {unreadCount > 0 && <i />}
+            </button>
+
+            <div className="user-menu-wrap">
+              <button
+                className="top-user"
+                onClick={() => setShowUserMenu((v) => !v)}
+                aria-expanded={showUserMenu}
+              >
+                <div className="avatar">{user.name?.[0] || role[0]}</div>
+                <div>
+                  <b>{user.name || role}</b>
+                  <small>
+                    {role}
+                    {user.department ? ` · ${user.department}` : ""}
+                  </small>
+                </div>
+                <ChevronDown size={15} />
+              </button>
+              {showUserMenu && (
+                <div className="user-dropdown">
+                  <div className="dropdown-heading">
+                    <b>{user.name || role}</b>
+                    <small>{user.email || role + " account"}</small>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSection("Profile");
+                      setShowUserMenu(false);
+                    }}
+                  >
+                    <Users size={16} /> My profile
+                  </button>
+                  <button
+                    onClick={() => {
+                      setSection("Notifications");
+                      setShowUserMenu(false);
+                    }}
+                  >
+                    <Bell size={16} /> Notifications ({unreadCount})
+                  </button>
+                  <button
+                    onClick={() => {
+                      setSection("Settings");
+                      setShowUserMenu(false);
+                    }}
+                  >
+                    <Settings size={16} /> Account security
+                  </button>
+                  <button
+                    className="dropdown-signout"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      setConfirmLogout(true);
+                    }}
+                  >
+                    <LogOut size={16} /> Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div className="content">
+          <Suspense fallback={<LoadingState label="Loading workspace module…" />}>{renderSection()}</Suspense>
+          <footer>
+            © 2026 CampusExam · {institution?.institutionName || "University Examination Portal"}{" "}
+            <span>
+              {institution?.supportEmail
+                ? `Support: ${institution.supportEmail}`
+                : "Institutional Examination Control Platform"}
+            </span>
+          </footer>
+        </div>
+      </main>
+
+      {showCreate && (
+        <div className="modal-backdrop" onClick={() => setShowCreate(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">EXAM MANAGEMENT</div>
+                <h2>Create examination</h2>
+              </div>
+              <button className="icon-button" onClick={() => setShowCreate(false)}>
+                ×
+              </button>
+            </div>
+            <form onSubmit={createExam}>
+              <label>Examination title</label>
+              <input
+                value={examName}
+                onChange={(e) => setExamName(e.target.value)}
+                placeholder="e.g. Semester III — DBMS"
+                required
+              />
+              <label>Subject</label>
+              <input
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="e.g. Database Management Systems"
+                required
+              />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label>Department (optional)</label>
+                  <input
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    placeholder="Computer Science"
+                  />
+                </div>
+                <div>
+                  <label>Semester (optional)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={semester}
+                    onChange={(e) => setSemester(e.target.value)}
+                    placeholder="3"
+                  />
+                </div>
+              </div>
+              <label>Course (optional)</label>
+              <input value={course} onChange={(e) => setCourse(e.target.value)} placeholder="B.Tech CS" />
+              <label>Scheduled date and time</label>
+              <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} required />
+              <div className="modal-actions">
+                <button type="button" className="secondary" onClick={() => setShowCreate(false)}>
+                  Cancel
+                </button>
+                <button className="primary" type="submit">
+                  Create exam <ArrowUpRight size={16} />
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {confirmLogout && (
+        <div className="dialog-backdrop" role="presentation" onClick={() => setConfirmLogout(false)}>
+          <section
+            className="dialog signout-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="signout-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="signout-icon">
+              <LogOut size={21} />
+            </div>
+            <h2 id="signout-title">Sign out of CampusExam?</h2>
+            <p>You will return to the portal home. Any saved exam work remains safely persisted.</p>
+            <div className="modal-actions">
+              <button className="secondary" onClick={() => setConfirmLogout(false)}>
+                Stay signed in
+              </button>
+              <button
+                className="danger-button"
+                onClick={() => {
+                  setConfirmLogout(false);
+                  logout();
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {toast && (
+        <div className="toast">
+          <CheckCircle2 size={18} />
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default App;

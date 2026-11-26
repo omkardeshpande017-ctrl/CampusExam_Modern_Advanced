@@ -10,9 +10,12 @@
     "build": "npm run build --prefix client",
     "test:server": "npm --prefix server test",
     "test": "npm run test:server",
-    "check:server": "find server/src -name '*.js' -print0 | xargs -0 -n1 node --check"
+    "check:server": "find server/src -name '*.js' -print0 | xargs -0 -n1 node --check",
+    "format": "prettier --write \"**/*.{js,jsx,mjs,css,html,json,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{js,jsx,mjs,css,html,json,yml,yaml}\""
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "prettier": "^3.10.1"
   }
 }

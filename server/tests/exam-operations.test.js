@@ -1,9 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { intervalsOverlap, examInterval, calculateGrade, canTransitionExam } from "../src/utils/exam-operations.js";
+import {
+  intervalsOverlap,
+  examInterval,
+  calculateGrade,
+  canTransitionExam,
+} from "../src/utils/exam-operations.js";
 test("interval overlap detects shared time but permits back-to-back bookings", () => {
-  assert.equal(intervalsOverlap("2026-10-15T09:00:00Z", "2026-10-15T10:00:00Z", "2026-10-15T09:30:00Z", "2026-10-15T10:30:00Z"), true);
-  assert.equal(intervalsOverlap("2026-10-15T09:00:00Z", "2026-10-15T10:00:00Z", "2026-10-15T10:00:00Z", "2026-10-15T11:00:00Z"), false);
+  assert.equal(
+    intervalsOverlap(
+      "2026-10-15T09:00:00Z",
+      "2026-10-15T10:00:00Z",
+      "2026-10-15T09:30:00Z",
+      "2026-10-15T10:30:00Z"
+    ),
+    true
+  );
+  assert.equal(
+    intervalsOverlap(
+      "2026-10-15T09:00:00Z",
+      "2026-10-15T10:00:00Z",
+      "2026-10-15T10:00:00Z",
+      "2026-10-15T11:00:00Z"
+    ),
+    false
+  );
 });
 test("exam interval validates time and duration", () => {
   assert.equal(examInterval("2026-10-15T09:00:00Z", 90).endsAt.toISOString(), "2026-10-15T10:30:00.000Z");

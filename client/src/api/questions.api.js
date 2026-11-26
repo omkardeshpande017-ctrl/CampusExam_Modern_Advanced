@@ -1,7 +1,8 @@
-import { get, post, put, patch, del } from "./http";
+import { get, post, patch, del } from "./http";
+
 export const questionsApi = {
-  list: (id) => get(`/teacher/questions/exam/${id}`),
-  create: (id, data) => post(`/teacher/questions/exam/${examId}`, data),
-  update: (id, data) => patch(`/teacher/questions/${id}`, data),
-  remove: (id) => del(`/teacher/questions/${id}`),
+  list: (examId) => get(`/question-bank/exam/${examId}`),
+  create: (examId, data) => post(`/question-bank/exam/${examId}`, data),
+  update: (id, data) => patch(`/question-bank/${id}`, data),
+  remove: (id) => del(`/question-bank/${id}`),
 };

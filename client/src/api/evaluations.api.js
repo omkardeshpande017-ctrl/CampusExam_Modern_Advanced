@@ -1,5 +1,10 @@
-import { get, post, put, patch, del } from "./http";
+import { get, put, post } from "./http";
+
 export const evaluationsApi = {
-  pending: () => get(`/teacher/evaluations/pending`),
-  submit: (id, data) => post(`/teacher/evaluations/${id}/submit`, data),
+  dashboard: () => get(`/evaluations/dashboard`),
+  pending: () => get(`/evaluations/pending`),
+  getAttempt: (attemptId) => get(`/evaluations/attempt/${attemptId}`),
+  saveProgress: (attemptId, data) => put(`/evaluations/attempt/${attemptId}`, data),
+  submit: (attemptId, data) => post(`/evaluations/attempt/${attemptId}/submit`, data),
+  reEvaluate: (attemptId, data) => post(`/evaluations/attempt/${attemptId}/re-evaluate`, data),
 };

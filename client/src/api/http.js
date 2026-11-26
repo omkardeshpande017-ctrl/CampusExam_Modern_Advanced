@@ -1,18 +1,66 @@
 const BASE_URL = import.meta.env.VITE_API_URL || "/api";
-export class ApiError extends Error {
-  constructor(message, status = 500, details = null) { super(message); this.name = "ApiError"; this.status = status; this.details = details; }
+
+export function getStoredToken() {
+  return localStorage.getItem("ce_token") || sessionStorage.getItem("ce_token") || null;
 }
+
+export function setStoredToken(token, rememberMe = true) {
+  localStorage.removeItem("ce_token");
+  sessionStorage.removeItem("ce_token");
+  if (!token) return;
+  if (rememberMe) {
+    localStorage.setItem("ce_token", token);
+  } else {
+    sessionStorage.setItem("ce_token", token);
+  }
+}
+
+export function clearStoredToken() {
+  localStorage.removeItem("ce_token");
+  sessionStorage.removeItem("ce_token");
+}
+
+export class ApiError extends Error {
+  constructor(message, status = 500, details = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
 export async function request(path, options = {}) {
-  const token = localStorage.getItem("ce_token");
+  const token = getStoredToken();
   const headers = { Accept: "application/json", ...options.headers };
   if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError("Unable to reach the CampusExam server. Check your connection.", 0, null);
+  }
+
   const type = response.headers.get("content-type") || "";
-  const payload = type.includes("application/json") ? await response.json() : await response.text();
-  if (!response.ok) throw new ApiError(payload?.message || `Request failed (${response.status})`, response.status, payload);
+  const payload = type.includes("application/json")
+    ? await response.json().catch(() => null)
+    : await response.text().catch(() => "");
+
+  if (!response.ok) {
+    const serverMessage =
+      typeof payload === "object" && payload?.message
+        ? payload.message
+        : `Request failed (${response.status})`;
+    if (response.status === 401 && path !== "/auth/login") {
+      clearStoredToken();
+      window.dispatchEvent(new CustomEvent("ce:session-expired", { detail: { message: serverMessage } }));
+    }
+    throw new ApiError(serverMessage, response.status, payload);
+  }
   return payload;
 }
+
 export const get = (path) => request(path);
 export const post = (path, data) => request(path, { method: "POST", body: JSON.stringify(data) });
 export const put = (path, data) => request(path, { method: "PUT", body: JSON.stringify(data) });

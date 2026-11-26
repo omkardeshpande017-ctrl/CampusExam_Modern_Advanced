@@ -1,5 +1,8 @@
-import { get, post, put, patch, del } from "./http";
+import { get, post, patch } from "./http";
+
 export const resultsApi = {
   list: () => get(`/results`),
-  publish: (id, data) => post(`/admin/results/${id}/publish`, data),
+  approve: (id, data = {}) => patch(`/results/${id}/approve`, data),
+  publish: (id, data = {}) => post(`/results/${id}/publish`, data),
+  publishExam: (examId) => post(`/results/exam/${examId}/publish`, {}),
 };
