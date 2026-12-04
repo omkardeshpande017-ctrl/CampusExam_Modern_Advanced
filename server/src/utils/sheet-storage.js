@@ -1,8 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 
 const DEFAULT_STORAGE_DIR = path.resolve(process.cwd(), "storage", "answer-sheets");
+const mongoPrefix = "mongodb:";
+const snapshots = () => mongoose.connection.db.collection("answer_sheet_snapshots");
 
 export function getStorageRoot() {
   return process.env.ANSWER_SHEET_STORAGE_DIR
@@ -12,6 +15,12 @@ export function getStorageRoot() {
 
 export async function verifyStorageWritable() {
   try {
+    if (process.env.ANSWER_SHEET_STORAGE === "mongodb") {
+      const id = `${mongoPrefix}health-${crypto.randomUUID()}`;
+      await snapshots().insertOne({ _id: id });
+      await snapshots().deleteOne({ _id: id });
+      return true;
+    }
     const root = getStorageRoot();
     await fs.mkdir(root, { recursive: true });
     const probe = path.join(root, `.health-${process.pid}.tmp`);
@@ -27,7 +36,7 @@ function safeSegment(value) {
   return String(value || "").replace(/[^a-zA-Z0-9_-]/g, "");
 }
 
-export async function savePageSnapshotToDisk({ attemptId, pageNumber, revision, imageData }) {
+export async function savePageSnapshot({ attemptId, pageNumber, revision, imageData }) {
   if (typeof imageData !== "string") return null;
   const match = imageData.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
   if (!match) {
@@ -46,27 +55,32 @@ export async function savePageSnapshotToDisk({ attemptId, pageNumber, revision, 
   if (!safeAttempt) {
     throw Object.assign(new Error("Invalid attempt identifier for snapshot storage."), { status: 400 });
   }
-  const root = getStorageRoot();
-  const attemptDir = path.join(root, safeAttempt);
-  await fs.mkdir(attemptDir, { recursive: true });
-
   const fileName = `page-${Number(pageNumber)}-rev-${Number(revision)}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
   const relPath = path.join(safeAttempt, fileName);
+  const snapshotInfo = { snapshotPath: relPath, snapshotMime: mimeType, byteLength: buffer.length };
+  if (process.env.ANSWER_SHEET_STORAGE === "mongodb") {
+    snapshotInfo.snapshotPath = `${mongoPrefix}${safeAttempt}/${fileName}`;
+    await snapshots().insertOne({ _id: snapshotInfo.snapshotPath, image: buffer });
+    return snapshotInfo;
+  }
+
+  const root = getStorageRoot();
+  await fs.mkdir(path.join(root, safeAttempt), { recursive: true });
   const absPath = path.resolve(root, relPath);
   if (!absPath.startsWith(root + path.sep)) {
     throw Object.assign(new Error("Invalid snapshot target path."), { status: 400 });
   }
   await fs.writeFile(absPath, buffer);
 
-  return {
-    snapshotPath: relPath,
-    snapshotMime: mimeType,
-    byteLength: buffer.length,
-  };
+  return snapshotInfo;
 }
 
-export async function readSnapshotFromDisk(snapshotPath) {
+export async function readSnapshot(snapshotPath) {
   if (!snapshotPath) return null;
+  if (snapshotPath.startsWith(mongoPrefix)) {
+    const snapshot = await snapshots().findOne({ _id: snapshotPath }, { promoteBuffers: true });
+    return snapshot?.image ?? null;
+  }
   const root = getStorageRoot();
   const resolved = path.resolve(root, snapshotPath);
   if (!resolved.startsWith(root + path.sep)) {
@@ -75,9 +89,13 @@ export async function readSnapshotFromDisk(snapshotPath) {
   return fs.readFile(resolved);
 }
 
-export async function removeSnapshotFromDisk(snapshotPath) {
+export async function removeSnapshot(snapshotPath) {
   if (!snapshotPath) return;
   try {
+    if (snapshotPath.startsWith(mongoPrefix)) {
+      await snapshots().deleteOne({ _id: snapshotPath });
+      return;
+    }
     const root = getStorageRoot();
     const resolved = path.resolve(root, snapshotPath);
     if (resolved.startsWith(root + path.sep)) {

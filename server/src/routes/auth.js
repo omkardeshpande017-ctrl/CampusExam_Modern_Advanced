@@ -18,7 +18,8 @@ const publicUser = (u) => ({
 const genericResetMessage =
   "If an active account matches that email, password-reset instructions will be sent.";
 const frontendUrl = () =>
-  (process.env.CLIENT_URL || "http://localhost:5173").split(",")[0].trim().replace(/\/$/, "");
+  (process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:5173")
+    .split(",")[0].trim().replace(/\/$/, "");
 
 router.post("/register", async (req, res, next) => {
   try {

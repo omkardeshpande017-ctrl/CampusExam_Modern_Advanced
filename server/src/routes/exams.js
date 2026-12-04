@@ -1,124 +1,32 @@
-import mongoose from "mongoose";
 import { Router } from "express";
 import Exam from "../models/Exam.js";
 import ExamPaperSubmission from "../models/ExamPaperSubmission.js";
-import ExamAttempt from "../models/ExamAttempt.js";
 import Question from "../models/Question.js";
 import User from "../models/User.js";
-import Course from "../models/Course.js";
 import FacultyAssignment from "../models/FacultyAssignment.js";
 import { requireAuth, allowRoles } from "../middleware/auth.js";
-import { canTransitionExam, examInterval, intervalsOverlap } from "../utils/exam-operations.js";
+import { canTransitionExam } from "../utils/exam-operations.js";
 import { isStudentEligibleForExam } from "../utils/exam-access.js";
 import { recordAudit } from "../services/audit.service.js";
 import { notifyMany, notifyUser } from "../services/notification.service.js";
+import {
+  detectCohortScheduleConflicts,
+  evaluateStudentEligibility,
+  findEligibleStudentsQuery,
+  formatExamResponse,
+  resolveAssignedStudents,
+  resolveCourseObjectId,
+} from "../services/exam.service.js";
 
 const router = Router();
 router.use(requireAuth);
 
-function formatExamResponse(item, userRole) {
-  const hasSubmission = Boolean(item.paperSubmission);
-  const approved = item.paperSubmission?.status === "Approved";
-  const now = Date.now();
-  const scheduledMs = item.scheduledAt ? new Date(item.scheduledAt).getTime() : 0;
-  const canExposePaper = userRole !== "Student" || !scheduledMs || now >= scheduledMs;
-
-  return {
-    ...item,
-    subjectCode: item.subjectCode || item.paperSubmission?.subject?.code || "",
-    questionPaperText: canExposePaper
-      ? hasSubmission
-        ? approved
-          ? item.paperSubmission.paperText
-          : ""
-        : item.questionPaperText || ""
-      : "",
-    questionPaperUrl: canExposePaper
-      ? hasSubmission
-        ? approved
-          ? item.paperSubmission.attachmentUrl
-          : ""
-        : item.questionPaperUrl || ""
-      : "",
-    paperInstructions: hasSubmission
-      ? approved
-        ? item.paperSubmission.instructions
-        : ""
-      : item.instructions || "",
-    maxMarks: hasSubmission ? (approved ? item.paperSubmission.maxMarks : null) : item.maxMarks || null,
-    examType: item.paperSubmission?.examType || "",
-    assignedStudentCount: Array.isArray(item.assignedStudents) ? item.assignedStudents.length : 0,
-  };
-}
-
-async function findEligibleStudentsQuery({ course, department, semester, section }) {
-  const filter = { role: "Student", active: true };
-  if (course) {
-    if (mongoose.Types.ObjectId.isValid(course)) {
-      filter.course = course;
-    } else {
-      const trimmed = String(course).trim();
-      const matchedCourse = await Course.findOne({
-        $or: [{ code: trimmed.toUpperCase() }, { name: trimmed }],
-      })
-        .select("_id")
-        .lean();
-      if (matchedCourse) filter.course = matchedCourse._id;
-      else return [];
-    }
-  }
-  if (semester) filter.semester = Number(semester);
-  if (section) filter.section = String(section).trim().toUpperCase();
-  if (!course && department) {
-    filter.department = { $regex: String(department).trim(), $options: "i" };
-  }
-  return User.find(filter)
-    .select("name email studentId department course semester section academicYear")
-    .sort({ name: 1 })
-    .lean();
-}
-
-async function resolveCourseObjectId(course) {
-  if (!course) return null;
-  if (mongoose.Types.ObjectId.isValid(course)) return course;
-  const trimmed = String(course).trim();
-  if (!trimmed) return null;
-  const matchedCourse = await Course.findOne({ $or: [{ code: trimmed.toUpperCase() }, { name: trimmed }] })
-    .select("_id")
-    .lean();
-  return matchedCourse ? matchedCourse._id : null;
-}
-
-async function detectCohortScheduleConflicts({
-  scheduledAt,
-  durationMinutes,
-  course,
-  semester,
-  section = "A",
-  excludeExamId = null,
-}) {
-  const resolvedCourse = await resolveCourseObjectId(course);
-  if (!resolvedCourse || !semester) return [];
-  const interval = examInterval(scheduledAt, durationMinutes);
-  const filter = {
-    status: { $in: ["Scheduled", "Active"] },
-    course: resolvedCourse,
-    semester: Number(semester),
-    section: String(section || "A").toUpperCase(),
-  };
-  if (excludeExamId) filter._id = { $ne: excludeExamId };
-  const peers = await Exam.find(filter).select("title subject scheduledAt durationMinutes").lean();
-  return peers.filter((p) => {
-    const pEnd = new Date(new Date(p.scheduledAt).getTime() + Number(p.durationMinutes || 60) * 60000);
-    return intervalsOverlap(interval.startsAt, interval.endsAt, p.scheduledAt, pEnd);
-  });
-}
-
 router.get("/", async (req, res, next) => {
   try {
     const filter = {};
-    if (req.user.role === "Student")
+    if (req.user.role === "Student") {
       filter.status = { $in: ["Scheduled", "Active", "Completed", "Published"] };
+    }
     if (req.user.role === "HOD" && req.user.department) filter.department = req.user.department;
     const items = await Exam.find(filter)
       .populate({
@@ -236,48 +144,7 @@ router.get("/:id/eligibility", allowRoles("Student"), async (req, res, next) => 
       })
       .lean();
     if (!exam) return res.status(404).json({ message: "Exam not found" });
-
-    const assigned = isStudentEligibleForExam(req.user, exam);
-    const existingAttempt = await ExamAttempt.findOne({
-      exam: exam._id,
-      student: req.user._id,
-      status: { $in: ["In Progress", "Submitted", "Evaluated"] },
-    }).lean();
-
-    const now = Date.now();
-    const startMs = exam.scheduledAt ? new Date(exam.scheduledAt).getTime() : 0;
-    const endMs = startMs + Number(exam.durationMinutes || 60) * 60000;
-    const questionCount = await Question.countDocuments({ exam: exam._id });
-
-    let eligible = false;
-    let reason = "";
-    if (!assigned) {
-      reason = "You are not assigned to this examination.";
-    } else if (existingAttempt?.status === "Submitted" || existingAttempt?.status === "Evaluated") {
-      reason = "This examination has already been submitted.";
-    } else if (existingAttempt?.status === "In Progress") {
-      eligible = true;
-      reason = "Active attempt ready to resume.";
-    } else if (!["Scheduled", "Active"].includes(exam.status)) {
-      reason = `Examination is currently ${exam.status}.`;
-    } else if (startMs && now < startMs) {
-      reason = `Examination opens at ${new Date(startMs).toLocaleString()}.`;
-    } else if (startMs && now > endMs) {
-      reason = "The scheduled examination window has ended.";
-    } else {
-      eligible = true;
-      reason = "Eligible to start examination.";
-    }
-
-    res.json({
-      eligible,
-      assigned,
-      reason,
-      attemptId: existingAttempt?._id || null,
-      attemptStatus: existingAttempt?.status || null,
-      questionCount,
-      serverTime: new Date(now).toISOString(),
-    });
+    res.json(await evaluateStudentEligibility(req.user, exam));
   } catch (e) {
     next(e);
   }
@@ -371,18 +238,14 @@ router.post("/", allowRoles("Admin"), async (req, res, next) => {
       });
     }
 
-    let finalStudents = [];
-    if (Array.isArray(assignedStudents) && assignedStudents.length) {
-      finalStudents = (
-        await User.find({ _id: { $in: assignedStudents }, role: "Student", active: true })
-          .select("_id")
-          .lean()
-      ).map((s) => s._id);
-    } else if (autoAssignEligible) {
-      finalStudents = (
-        await findEligibleStudentsQuery({ course: resolvedCourse, department, semester, section })
-      ).map((s) => s._id);
-    }
+    const finalStudents = await resolveAssignedStudents({
+      assignedStudents,
+      autoAssignEligible,
+      course: resolvedCourse,
+      department,
+      semester,
+      section,
+    });
 
     const exam = await Exam.create({
       title,
@@ -436,8 +299,9 @@ router.post("/from-approved-paper/:paperId", allowRoles("Admin"), async (req, re
         populate: { path: "department", select: "name" },
       });
     if (!paper) return res.status(404).json({ message: "Paper submission not found" });
-    if (paper.status !== "Approved")
+    if (paper.status !== "Approved") {
       return res.status(409).json({ message: "Only an approved teacher paper can be scheduled" });
+    }
     if (await Exam.exists({ paperSubmission: paper._id })) {
       return res.status(409).json({ message: "This approved paper has already been scheduled" });
     }
@@ -475,23 +339,14 @@ router.post("/from-approved-paper/:paperId", allowRoles("Admin"), async (req, re
     }
 
     const deptName = paper.course?.department?.name || req.user.department;
-    let finalStudents = [];
-    if (Array.isArray(assignedStudents) && assignedStudents.length) {
-      finalStudents = (
-        await User.find({ _id: { $in: assignedStudents }, role: "Student", active: true })
-          .select("_id")
-          .lean()
-      ).map((s) => s._id);
-    } else if (autoAssignEligible) {
-      finalStudents = (
-        await findEligibleStudentsQuery({
-          course: paper.course?._id || paper.course,
-          department: deptName,
-          semester: paper.semester,
-          section: paper.section,
-        })
-      ).map((s) => s._id);
-    }
+    const finalStudents = await resolveAssignedStudents({
+      assignedStudents,
+      autoAssignEligible,
+      course: paper.course?._id || paper.course,
+      department: deptName,
+      semester: paper.semester,
+      section: paper.section,
+    });
 
     const exam = await Exam.create({
       title: paper.examTitle,

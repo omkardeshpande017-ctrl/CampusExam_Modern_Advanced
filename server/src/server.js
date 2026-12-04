@@ -1,6 +1,9 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import app from "./app.js";
+import User from "./models/User.js";
+import { isStrongPassword } from "./utils/account-policy.js";
 
 const port = Number(process.env.PORT || 5001);
 if (
@@ -32,6 +35,19 @@ async function shutdown(signal) {
 try {
   await mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/campusexam", mongoOptions);
   console.log("MongoDB connected");
+  const adminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  if ((adminEmail || adminPassword) && !(await User.exists({ role: "Admin" }))) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail || "") || !isStrongPassword(adminPassword)) {
+      throw new Error("Initial administrator requires a valid email and a strong password.");
+    }
+    await User.init();
+    await User.updateOne(
+      { email: adminEmail, role: "Admin" },
+      { $setOnInsert: { name: "Campus Administrator", passwordHash: await bcrypt.hash(adminPassword, 12) } },
+      { upsert: true }
+    );
+  }
   const backlog = Number(process.env.HTTP_BACKLOG || 1024);
   httpServer = app.listen(port, "0.0.0.0", backlog, () =>
     console.log(`CampusExam API listening on http://localhost:${port}`)
@@ -41,6 +57,6 @@ try {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 } catch (err) {
-  console.error("Unable to connect to MongoDB:", err.message);
+  console.error("CampusExam startup failed:", err.message);
   process.exit(1);
 }

@@ -61,6 +61,23 @@ export async function request(path, options = {}) {
   return payload;
 }
 
+/**
+ * Serializes a flat parameter object into a URL query string, omitting empty values.
+ *
+ * @param {Record<string, unknown>} [params]
+ * @returns {string} Leading `?query` string or empty string.
+ */
+export function buildQueryString(params = {}) {
+  const searchParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") {
+      searchParams.set(key, String(value));
+    }
+  });
+  const query = searchParams.toString();
+  return query ? `?${query}` : "";
+}
+
 export const get = (path) => request(path);
 export const post = (path, data) => request(path, { method: "POST", body: JSON.stringify(data) });
 export const put = (path, data) => request(path, { method: "PUT", body: JSON.stringify(data) });

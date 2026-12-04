@@ -32,6 +32,13 @@ RETENTION_DAYS=14 \
 ```
 
 ## 4. Production Deployment & Rollback
+
+The Render Blueprint in `render.yaml` serves the built client and API from one HTTPS origin. Set `MONGODB_URI` to a dedicated MongoDB database with read/write access restricted to this application. The Blueprint keeps answer sheet images in the `answer_sheet_snapshots` collection, so backups of that database include both records and images. Existing Compose deployments continue to use their answer sheet volume.
+
+For a new database, set `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in the host's secret settings. The service creates the initial administrator when no administrator exists. Remove the bootstrap settings after the first successful login. Use the health check at `/api/ready` to verify database connectivity and snapshot storage. Configure `SMTP_HOST` and `SMTP_FROM` with the institution's mail provider for password recovery.
+
+The Blueprint uses Render's free plan for evaluation. Configure capacity, uptime, backups, and recovery before scheduling live exams.
+
 ```bash
 # 1. Pre-flight check
 npm test && npm run check:server && npm run build

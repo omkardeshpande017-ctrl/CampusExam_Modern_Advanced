@@ -23,4 +23,3 @@ const schema = new mongoose.Schema(
 );
 
 export default mongoose.model("InstitutionSettings", schema);
-

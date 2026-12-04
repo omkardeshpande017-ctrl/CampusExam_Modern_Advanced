@@ -1,18 +1,9 @@
-import { get, post, patch, getStoredToken } from "./http";
+import { buildQueryString, get, post, patch, getStoredToken } from "./http";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "/api";
 
-const qs = (params = {}) => {
-  const sp = new URLSearchParams();
-  Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== "") sp.set(k, String(v));
-  });
-  const s = sp.toString();
-  return s ? `?${s}` : "";
-};
-
 export const usersApi = {
-  list: (params) => get(`/users${qs(params)}`),
+  list: (params) => get(`/users${buildQueryString(params)}`),
   create: (a, b) => post(`/users`, b ?? a),
   update: (id, data) => patch(`/users/${id}`, data),
   setStatus: (id, active) => patch(`/users/${id}/status`, { active }),

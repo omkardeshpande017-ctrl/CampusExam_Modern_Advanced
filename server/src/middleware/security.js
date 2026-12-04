@@ -50,7 +50,7 @@ export function sanitizeInputs(req, _res, next) {
  * Validates allowed CORS origins supporting comma-separated CLIENT_URL entries.
  */
 export function createCorsOptions() {
-  const raw = process.env.CLIENT_URL || "http://localhost:5173";
+  const raw = process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:5173";
   const allowedOrigins = new Set(
     raw
       .split(",")

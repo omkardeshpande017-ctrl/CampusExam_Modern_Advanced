@@ -17,7 +17,6 @@ jobs:
     env:
       NODE_ENV: test
       JWT_SECRET: ci-test-secret-key-minimum-32-characters-long
-      TEST_MONGODB_URI: mongodb://127.0.0.1:27017
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
