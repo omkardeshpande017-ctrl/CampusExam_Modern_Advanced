@@ -1,5 +1,6 @@
 import express from "express";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -115,7 +116,10 @@ app.use("/api/operations", operationsRoutes);
 app.use("/api/institution", institutionRoutes);
 
 if (process.env.CLIENT_DIST_DIR) {
-  const clientDirectory = path.resolve(process.env.CLIENT_DIST_DIR);
+  const baseDirectory = process.env.RENDER_EXTERNAL_URL
+    ? fileURLToPath(new URL("../../", import.meta.url))
+    : process.cwd();
+  const clientDirectory = path.resolve(baseDirectory, process.env.CLIENT_DIST_DIR);
   app.use(express.static(clientDirectory));
   app.get(/^\/(?!api(?:\/|$)|assets(?:\/|$)).*/, (_req, res) => {
     res.sendFile(path.join(clientDirectory, "index.html"));
