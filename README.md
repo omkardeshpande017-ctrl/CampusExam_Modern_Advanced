@@ -26,14 +26,6 @@ CampusExam is a full-stack college examination platform built with React, Vite, 
 6. Run `npm run dev`.
 7. Open `http://localhost:5173`.
 
-## Local development seed accounts
-The seed script creates two Admins, one HOD, three Teachers and five Students for local-only testing. The first accounts are:
-- Admin: `admin@campusexam.demo`
-- Second Admin: `admin2@campusexam.demo`
-- HOD: `hod@campusexam.demo`
-- Teacher: `teacher@campusexam.demo`
-- Student: `student@campusexam.demo`
-- Initial development password: `Campus@123`
 
 These credentials are intentionally **not displayed on the sign-in page**. They are for local development only; rotate them immediately and never use them in a deployed college environment.
 
